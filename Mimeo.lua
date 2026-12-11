@@ -1,31 +1,33 @@
 -- Mimeo: copies chat window setups from one of your characters to another, or carries one as a text string.
 -- A setup is every chat window's name, font size, colour, alpha, shown/locked/docked/click-through state, saved
 -- size and position, message groups and channels. Each character's setup is saved when it logs out.
-local ADDON = ...
+-- This file is the core (saving, writing, strings); UI/ holds the options window.
+local ADDON, M = ...
 local LibDeflate = LibStub("LibDeflate")
 local LibSerialize = LibStub("LibSerialize")
-local Registry = LibStub("AceConfigRegistry-3.0")
-local Dialog = LibStub("AceConfigDialog-3.0")
 
-local TITLE = "Mimeo"
 local WINDOWS = Constants.ChatFrameConstants.MaxChatWindows -- NUM_CHAT_WINDOWS is only a deprecated shim on Forever
 local FORMAT = 1                                           -- version of the table inside a Mimeo string
 local PREFIX = "!MIMEO:"
 local OLD_PREFIX = "!COPYBARA:"                            -- Copybara 1.x strings import too
-local VERSION = C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
 -- Forever's FontString:SetText refuses nil, so every Blizzard string gets a plain fallback.
 local NAME_PATTERN = CHAT_NAME_TEMPLATE or "Chat %d"
 
+M.WINDOWS, M.PREFIX, M.OLD_PREFIX, M.NAME_PATTERN = WINDOWS, PREFIX, OLD_PREFIX, NAME_PATTERN
+M.version = C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
+
 local db -- MimeoDB: { toons = { [character] = { windows = { [1..WINDOWS] = window } } }, pick = { [character] = source } }
 
-local function Say(text) DEFAULT_CHAT_FRAME:AddMessage("|cff9fc5e8Mimeo|r " .. text) end
+function M.Say(text) DEFAULT_CHAT_FRAME:AddMessage("|cffa991f7Mimeo|r " .. text) end
+local Say = M.Say
 
 -- This character's key. With Forever's regional unique names the second return of UnitName is a surname.
-local function Me()
+function M.Me()
     local first, second = UnitName("player")
     if second and second ~= "" then return first .. " " .. second end
     return first .. " - " .. (GetRealmName() or "?")
 end
+local Me = M.Me
 
 -------------------------------------------------------------------------------
 --  Reading and writing the client's chat windows
@@ -40,7 +42,7 @@ local function ChannelNames(...)
     return names
 end
 
-local function ReadWindows()
+function M.ReadWindows()
     local windows = {}
     for i = 1, WINDOWS do
         local frame = _G["ChatFrame" .. i]
@@ -59,16 +61,17 @@ local function ReadWindows()
     return windows
 end
 
-local function Complete(windows)
+function M.Complete(windows)
     if type(windows) ~= "table" then return false end
     for i = 1, WINDOWS do
         if type(windows[i]) ~= "table" then return false end
     end
     return true
 end
+local Complete = M.Complete
 
 -- Writes a setup into the client, then reloads: the client rebuilds every chat frame from what was written.
-local function WriteWindows(windows)
+function M.WriteWindows(windows)
     if not Complete(windows) then
         Say("Those chat settings are incomplete or damaged. Nothing changed.")
         return
@@ -101,7 +104,7 @@ end
 -------------------------------------------------------------------------------
 --  Strings
 -------------------------------------------------------------------------------
-local function Encode(windows)
+function M.Encode(windows)
     local packed = LibSerialize:SerializeEx({ errorOnUnserializableType = false }, { format = FORMAT, windows = windows })
     return PREFIX .. LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(packed, { level = 9 }))
 end
@@ -123,10 +126,10 @@ local function FromCopybara(old)
     return windows
 end
 
--- Returns the windows in a pasted string, or nil and why not.
-local function Decode(text)
+-- Returns the windows in a pasted string and whether it was a Copybara string, or nil and why not.
+function M.Decode(text)
     if type(text) ~= "string" or not text:find("%S") then
-        return nil, "Paste a Mimeo string into the box and click Accept first."
+        return nil, "Paste a Mimeo string into the box first."
     end
     text = text:match("^%s*(.-)%s*$") -- pasting drags in spaces and line breaks
     local fromCopybara = false
@@ -143,105 +146,68 @@ local function Decode(text)
     if fromCopybara then
         local windows = FromCopybara(t)
         if not windows then return nil, "That Copybara string is incomplete." end
-        return windows
+        return windows, true
     end
     if type(t.format) ~= "number" or t.format > FORMAT then
         return nil, "That string comes from a newer Mimeo. Update Mimeo and try again."
     end
-    return t.windows
+    return t.windows, false
 end
 
 -------------------------------------------------------------------------------
---  Options window (Blizzard's AddOns settings, and /mimeo)
+--  What the options window calls
 -------------------------------------------------------------------------------
-local box = "" -- the Import / Export box's text; not saved
-
--- Characters with a saved setup: key -> label.
-local function Sources()
-    local list = {}
-    for key, toon in pairs(db.toons) do
-        if type(toon) == "table" and Complete(toon.windows) then list[key] = key end
-    end
-    return list
-end
-
-local function SortedSources()
+-- Characters with a complete saved setup, sorted.
+function M.Sources()
     local keys = {}
-    for key in pairs(Sources()) do keys[#keys + 1] = key end
+    for key, toon in pairs(db.toons) do
+        if type(toon) == "table" and Complete(toon.windows) then keys[#keys + 1] = key end
+    end
     table.sort(keys)
     return keys
 end
 
-local function CopyPicked()
+function M.Picked() return db.pick[Me()] end
+function M.SetPick(key) db.pick[Me()] = key end
+
+-- The picked character's saved windows, or nil.
+function M.PickedWindows()
+    local from = db.pick[Me()]
+    local toon = from and db.toons[from]
+    return toon and toon.windows
+end
+
+function M.CopyPicked()
     local from = db.pick[Me()]
     if not from then return Say("Pick a character to copy from first.") end
     local toon = db.toons[from]
     if not (toon and toon.windows) then
         return Say(("Nothing saved for %s yet. Log in and out on that character once with Mimeo on."):format(from))
     end
-    WriteWindows(toon.windows)
+    M.WriteWindows(toon.windows)
 end
 
-local function ImportBox()
-    local windows, why = Decode(box)
+function M.Import(text)
+    local windows, why = M.Decode(text)
     if not windows then return Say(why) end
-    WriteWindows(windows)
+    M.WriteWindows(windows)
 end
 
-local function ExportToBox()
+-- The string for the picked character's setup, or this character's live one when none is picked.
+function M.Export()
     local from = db.pick[Me()]
-    local toon = from and db.toons[from]
-    local windows, whose = toon and toon.windows, from
-    if not windows then windows, whose = ReadWindows(), Me() end -- nothing picked: what this character has now
-    box = Encode(windows)
-    Registry:NotifyChange(TITLE)
+    local windows, whose = M.PickedWindows(), from
+    if not windows then windows, whose = M.ReadWindows(), Me() end
     Say(("Put %s's chat settings in the box."):format(whose))
+    return M.Encode(windows)
 end
-
-local options = {
-    type = "group",
-    name = TITLE,
-    args = {
-        about = {
-            order = 0, type = "description",
-            name = ("Version %s\n\nA character shows up below once it has logged out with Mimeo on.\n"):format(VERSION),
-        },
-        from = {
-            order = 1, type = "select", style = "dropdown", name = "Copy chat settings from",
-            values = Sources, sorting = SortedSources,
-            get = function() return db.pick[Me()] end,
-            set = function(_, key) db.pick[Me()] = key end,
-        },
-        apply = {
-            order = 2, type = "execute", name = APPLY or "Apply",
-            desc = "Copies the picked character's chat settings to this character and reloads the UI.",
-            func = CopyPicked,
-        },
-        gap1 = { order = 3, type = "description", name = "" },
-        text = {
-            order = 4, type = "input", multiline = true, width = "double", name = "Import / Export",
-            get = function() return box end,
-            set = function(_, value) box = value end,
-        },
-        gap2 = { order = 5, type = "description", name = "" },
-        import = {
-            order = 6, type = "execute", name = "Import",
-            desc = "Applies the string in the box to this character and reloads the UI. Copybara strings work too.",
-            func = ImportBox,
-        },
-        export = {
-            order = 7, type = "execute", name = "Export",
-            desc = "Puts the picked character's chat settings in the box, or this character's if none is picked.",
-            func = ExportToBox,
-        },
-    },
-}
 
 -------------------------------------------------------------------------------
 --  Start-up and saving
 -------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" then
@@ -251,12 +217,12 @@ events:SetScript("OnEvent", function(self, event, name)
         MimeoDB.toons = MimeoDB.toons or {}
         MimeoDB.pick = MimeoDB.pick or {}
         db = MimeoDB
-        Registry:RegisterOptionsTable(TITLE, options)
-        Dialog:AddToBlizOptions(TITLE, TITLE)
+    elseif event == "PLAYER_LOGIN" then
+        M.AddSettingsEntry()
     elseif event == "PLAYER_LOGOUT" and db then
-        db.toons[Me()] = { windows = ReadWindows() }
+        db.toons[Me()] = { windows = M.ReadWindows() }
     end
 end)
 
 SLASH_MIMEO1 = "/mimeo"
-SlashCmdList.MIMEO = function() Dialog:Open(TITLE) end
+SlashCmdList.MIMEO = function() M.OpenOptions() end
