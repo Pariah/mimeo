@@ -1,5 +1,6 @@
 ## Interface: 16001
-## Title: |cffa991f7Mimeo|r
+## Title: |cff7ba7e6Xlibris|r Mimeo
+## Group: Xlibris
 ## Notes: Copies your chat windows and their settings from one character to another, or as a string.
 ## Author: Xpariah
 ## Version: 1.1.0
