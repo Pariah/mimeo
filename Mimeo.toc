@@ -5,7 +5,12 @@
 ## Version: 1.1.0
 ## Category: Chat
 ## IconTexture: Interface\AddOns\Mimeo\Media\Textures\Logo64
+## Dependencies: Xlibris
 ## SavedVariables: MimeoDB
+## X-Xlibris: module
+## X-Xlibris-Accent: A991F7
+## X-Xlibris-Logo: Logo
+## X-Xlibris-Slash: /mimeo
 
 # Libraries
 Libs\LibStub\LibStub.lua

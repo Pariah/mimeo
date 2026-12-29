@@ -4,7 +4,8 @@ Copies your chat windows and their settings (names, colours, sizes, positions, m
 
 ## Install
 
-Copy the `Mimeo` folder into `World of Warcraft/_forever_/Interface/AddOns/`. Type `/mimeo` in game. A character shows up in the list once it has logged out with Mimeo on.
+Needs **Xlibris** (the look and window it shares with its sibling addons). Copy the `Xlibris` and `Mimeo` folders into
+`World of Warcraft/_forever_/Interface/AddOns/`, then restart the game. Type `/mimeo` in game. A character shows up in the list once it has logged out with Mimeo on.
 
 Inspired by Copybara by MickeyPickey. Copybara export strings import too.
 

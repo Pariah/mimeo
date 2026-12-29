@@ -1,11 +1,11 @@
 -- The options window (approved mockup, _dev/mockup.html): sidebar with brand and nav, ruled header, page body,
 -- footer. Pages: Characters (pick a character, Apply, and what its setup holds), String (Export, the box, Import)
 -- and About. M.OpenOptions(); /mimeo and the Options > AddOns entry open it.
-local _, M = ...
+local ADDON, M = ...
 local T, W = M.Theme, M.W
 local C = T.C
 
-local WIN_W, WIN_H, SIDE_W, HEAD_H, FOOT_H = 1000, 640, 210, 96, 52
+local WIN_W, WIN_H, SIDE_W = 1000, 640, Xlibris.SIDE_W
 local PAD_L, PAD_R, CTRL_PAD = 32, 34, 18
 local BODY_W = WIN_W - SIDE_W - 2
 local CARD_W = BODY_W - PAD_L - PAD_R
@@ -39,23 +39,22 @@ local function Heading(parent, n, text)
     fs:SetText(text:upper())
     local rule = parent:CreateTexture(nil, "ARTWORK")
     rule:SetColorTexture(T.RGBA(C.line))
-    rule:SetHeight(T.Px(parent))
+    T.Hairline(rule)
     rule:SetPoint("LEFT", fs, "RIGHT", 10, 0)
     rule:SetPoint("RIGHT", parent, "RIGHT", -PAD_R, 0)
     return num
 end
 
 local function Card(parent)
-    local card = CreateFrame("Frame", nil, parent)
+    local card = W.Card(parent)
     card:SetSize(CARD_W, ROW_H)
-    T.Box(card, 8, C.card, C.cardBorder)
     return card
 end
 
 local function RowLine(frame, y)
     local t = frame:CreateTexture(nil, "ARTWORK")
     t:SetColorTexture(T.RGBA(C.rowLine))
-    t:SetHeight(T.Px(frame))
+    T.Hairline(t)
     t:SetPoint("TOPLEFT", 1, y or 0)
     t:SetPoint("TOPRIGHT", -1, y or 0)
     return t
@@ -408,152 +407,15 @@ local BUILDERS = { chars = Chars, string = Strings, about = About }
 --------------------------------------------------------------------------------
 -- Window
 --------------------------------------------------------------------------------
-local function Build()
-    O = CreateFrame("Frame", "MimeoOptions", UIParent)
-    O:SetSize(WIN_W, WIN_H)
-    O:SetPoint("CENTER")
-    O:SetFrameStrata("DIALOG")
-    O:SetToplevel(true)
-    O:SetClampedToScreen(true)
-    O:EnableMouse(true)
-    O:SetMovable(true)
-    O:RegisterForDrag("LeftButton")
-    O:SetScript("OnDragStart", O.StartMoving)
-    O:SetScript("OnDragStop", O.StopMovingOrSizing)
-    tinsert(UISpecialFrames, "MimeoOptions")
-    T.Box(O, 10, C.window, C.border)
-    -- Shrink to fit small screens.
-    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-    if sw > 0 and sh > 0 then O:SetScale(math.min(1, (sw - 40) / WIN_W, (sh - 40) / WIN_H)) end
-    local ver = "v" .. M.version
-
-    -- Sidebar
-    local side = CreateFrame("Frame", nil, O)
-    side:SetPoint("TOPLEFT", 1, -1)
-    side:SetPoint("BOTTOMLEFT", 1, 1)
-    side:SetWidth(SIDE_W)
-    T.Fill(side, C.sidebar)
-    T.Line(side, "RIGHT", C.line)
-    local brand = CreateFrame("Frame", nil, side)
-    brand:SetPoint("TOPLEFT")
-    brand:SetPoint("TOPRIGHT")
-    brand:SetHeight(HEAD_H)
-    brand:SetClipsChildren(true)
-    T.Line(brand, "BOTTOM", C.line)
-    W.Brand(brand, SIDE_W, HEAD_H, 26, 18, ver)
-    local group = T.Text(side, "caps", 9.5, C.dim)
-    group:SetPoint("TOPLEFT", 24, -(HEAD_H + 22))
-    group:SetText("MIMEO")
-    O.nav = {}
-    for i, pg in ipairs(PAGES) do
-        local b = CreateFrame("Button", nil, side)
-        b:SetSize(SIDE_W - 24, 34)
-        b:SetPoint("TOPLEFT", 12, -(HEAD_H + 40 + (i - 1) * 36))
-        b.bg = T.Round(b, 6, C.accentSoft)
-        b.hover = T.Round(b, 6, C.hover, "BACKGROUND", 2)
-        b.hover:SetShown(false)
-        b.icon = T.Icon(b, pg.icon, 16, C.dim)
-        b.icon:SetPoint("LEFT", 12, 0)
-        b.text = T.Text(b, "semibold", 13, C.quiet)
-        b.text:SetPoint("LEFT", b.icon, "RIGHT", 12, 0)
-        b.text:SetText(pg.name)
-        if pg.key == "chars" then
-            b.count = T.Text(b, "mono", 10.5, C.dim)
-            b.count:SetPoint("RIGHT", -12, 0)
-            b.count:SetJustifyH("RIGHT")
-        end
-        b.key = pg.key
-        b:SetScript("OnClick", function() O:Open(pg.key) end)
-        b:SetScript("OnEnter", function(self) if O.page ~= self.key then self.hover:SetShown(true) end end)
-        b:SetScript("OnLeave", function(self) self.hover:SetShown(false) end)
-        O.nav[i] = b
-    end
-    local sfoot = CreateFrame("Frame", nil, side)
-    sfoot:SetPoint("BOTTOMLEFT")
-    sfoot:SetPoint("BOTTOMRIGHT")
-    sfoot:SetHeight(FOOT_H)
-    T.Line(sfoot, "TOP", C.line)
-    local v = T.Text(sfoot, "mono", 11, C.dim)
-    v:SetPoint("LEFT", 18, 0)
-    v:SetText(ver)
-    local slash = T.Text(sfoot, "mono", 11, C.dim)
-    slash:SetPoint("RIGHT", -18, 0)
-    slash:SetText("/mimeo")
-
-    -- Header: ruled paper with a double violet margin
-    local head = CreateFrame("Frame", nil, O)
-    head:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
-    head:SetPoint("TOPRIGHT", -1, -1)
-    head:SetHeight(HEAD_H)
-    head:SetClipsChildren(true)
-    T.Fill(head, C.header)
-    T.Line(head, "BOTTOM", C.line)
-    for _, x in ipairs({ 14, 16 }) do
-        local t = head:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(T.RGBA(C.accent, 0.30))
-        t:SetWidth(T.Px(head))
-        t:SetPoint("TOPLEFT", x, 0)
-        t:SetPoint("BOTTOMLEFT", x, 0)
-    end
-    for _, y in ipairs({ 21, 43, 65, 87 }) do
-        local t = head:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(1, 1, 1, 0.035)
-        t:SetHeight(T.Px(head))
-        t:SetPoint("TOPLEFT", 30, -y)
-        t:SetPoint("TOPRIGHT", 0, -y)
-    end
-    O.eyebrow = T.Text(head, "mono", 10.5, C.dim)
-    O.eyebrow:SetPoint("TOPLEFT", 34, -18)
-    O.title = T.Text(head, "heavy", 22, C.text)
-    O.title:SetPoint("TOPLEFT", O.eyebrow, "BOTTOMLEFT", 0, -6)
-    O.subtitle = T.Text(head, "medium", 12.5, C.quiet)
-    O.subtitle:SetPoint("TOPLEFT", O.title, "BOTTOMLEFT", 0, -5)
-    local close = CreateFrame("Button", nil, head)
-    close:SetSize(26, 26)
-    close:SetPoint("TOPRIGHT", -12, -10)
-    close.icon = T.Icon(close, "Close", 16, C.quiet)
-    close.icon:SetPoint("CENTER")
-    close:SetScript("OnClick", function() O:Hide() end)
-    close:SetScript("OnEnter", function(self) self.icon:SetVertexColor(T.RGBA(C.accent)) end)
-    close:SetScript("OnLeave", function(self) self.icon:SetVertexColor(T.RGBA(C.quiet)) end)
-
-    -- Footer
-    local foot = CreateFrame("Frame", nil, O)
-    foot:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
-    foot:SetPoint("BOTTOMRIGHT", -1, 1)
-    foot:SetHeight(FOOT_H)
-    T.Fill(foot, C.header)
-    T.Line(foot, "TOP", C.line)
-    O.hint = T.Text(foot, "medium", 12, C.dim)
-    O.hint:SetPoint("LEFT", 28, 0)
-
-    -- Pages
-    O.pages = {}
-    for _, pg in ipairs(PAGES) do
-        local f = CreateFrame("Frame", nil, O)
-        f:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
-        f:SetPoint("BOTTOMRIGHT", foot, "TOPRIGHT")
-        f:SetClipsChildren(true)
-        f:Hide()
-        f:SetSize(BODY_W, WIN_H - HEAD_H - FOOT_H - 2)
-        BUILDERS[pg.key].Build(f)
-        O.pages[pg.key] = f
-    end
+local function Build(window)
+    O = window
+    for _, pg in ipairs(PAGES) do BUILDERS[pg.key].Build(O.pages[pg.key]) end
 
     function O:Rebuild()
         if not self:IsShown() then return end
         local key = self.page
-        local idx
-        for i, pg in ipairs(PAGES) do
-            local on = pg.key == key
-            if on then idx = i end
-            local b = self.nav[i]
-            b.bg:SetShown(on)
-            b.text:SetTextColor(T.RGBA(on and C.text or C.quiet))
-            b.icon:SetVertexColor(T.RGBA(on and C.accent or C.dim))
-            if b.count then b.count:SetText(tostring(#M.Sources())) end
-            self.pages[pg.key]:SetShown(on)
-        end
+        local idx = self:Paint(key)
+        self.nav[1].count:SetText(tostring(#M.Sources()))
         local h = HEADS[key]
         self.eyebrow:SetText(("%s%02d|r · Copy"):format(T.Code(C.accent), idx))
         self.title:SetText(h[1])
@@ -568,19 +430,29 @@ local function Build()
         self:Rebuild()
     end
 
-    O:SetScript("OnShow", function(self) self:Rebuild() end)
+    O:SetScript("OnShow", function(self)
+        T.Repixel(self)
+        self:Rebuild()
+    end)
     O:SetScript("OnHide", function() W.CloseMenu() end)
-    O:Hide()
     M.optionsWindow = O
 end
 
+local win = W.Window({
+    global = "MimeoOptions", width = WIN_W, height = WIN_H, group = "MIMEO", slash = "/mimeo", version = M.version,
+    brandVersion = true, pages = PAGES, build = Build, reopen = function(page) M.OpenOptions(page) end,
+})
+
 function M.OpenOptions(page)
-    if not O then Build() end
+    win:Get()
     O.page = page and BUILDERS[page] and page or O.page or "chars"
     O:Show()
     O:Raise()
+    T.SnapToPixels(O)
     O:Rebuild()
 end
+
+Xlibris.Register(ADDON, { open = function() M.OpenOptions() end })
 
 --------------------------------------------------------------------------------
 -- An entry under Options > AddOns that opens the real window (called on PLAYER_LOGIN).
